@@ -2,6 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert");
 
 const {resolveAvailableName, sanitizeFileName} = require("../dist/core/title/filename.js");
+const {MAX_TITLE_CHARS} = require("../dist/constants.js");
 
 test("characters Obsidian refuses in file names are removed or replaced readably", () => {
 	assert.strictEqual(sanitizeFileName("Python: decorators explained"), "Python - decorators explained");
@@ -21,9 +22,9 @@ test("reserved Windows names and empty results give an empty string", () => {
 });
 
 test("long titles are cut at a word boundary", () => {
-	const long = "word ".repeat(40).trim();
+	const long = "word ".repeat(60).trim();
 	const name = sanitizeFileName(long);
-	assert.ok(name.length <= 100, `got ${name.length} characters`);
+	assert.ok(name.length <= MAX_TITLE_CHARS, `got ${name.length} characters`);
 	assert.ok(!name.endsWith(" "));
 	assert.ok(name.endsWith("word"));
 });

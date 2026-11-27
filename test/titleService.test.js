@@ -4,7 +4,7 @@ const assert = require("node:assert");
 const {TitleService} = require("../dist/titling/titleService.js");
 const {GenerationCancelledError} = require("../dist/generation/engine.js");
 
-const FORMAT = {casing: "sentence", length: "medium", style: "topic"};
+const FORMAT = {casing: "sentence", type: "heading"};
 const NOTE = "Fed the sourdough starter twice today with rye flour. It doubled in five hours, so the next bake is on Saturday morning.";
 const REPLY = "1. Sourdough starter feeding\n2. Rye starter rise time\n3. Saturday bake plan";
 
@@ -66,7 +66,7 @@ test("a repeated request is answered from the cache", async () => {
 	assert.strictEqual(engine.calls.length, 1);
 	assert.strictEqual(again.length, 3);
 
-	const claim = titles.suggest({markdown: NOTE, currentName: "Untitled", format: {...FORMAT, style: "claim"}, lane: "interactive"});
+	const claim = titles.suggest({markdown: NOTE, currentName: "Untitled", format: {...FORMAT, type: "claim"}, lane: "interactive"});
 	await tick();
 	assert.strictEqual(engine.calls.length, 2, "another format asks the model again");
 	engine.calls[1].finish();

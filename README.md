@@ -24,9 +24,12 @@ your browser, which you can read and edit before sending; it never includes your
 
 - **Name untitled notes automatically**: on by default.
 - **Capitalization**: Sentence case, Title Case or lowercase.
-- **Length**: short (2–4 words), medium (4–8) or descriptive (up to 12).
-- **Style**: a topic ("Sourdough starter care"), a claim ("Starters need daily feeding at room
-  temperature") or a question ("How often should I feed a starter").
+- **Title type**: the kind of title to write, from short to descriptive:
+  - a heading ("Sourdough starter care")
+  - a newspaper headline ("Rye flour revives a sluggish sourdough starter")
+  - a book subtitle ("Sourdough starters - feeding, timing and flour for a lively culture")
+  - an FAQ question ("How often should you feed a sourdough starter")
+  - an evergreen note, stating the note's idea as a claim ("Starters need daily feeding at room temperature")
 
 Under **Advanced** you can turn the AI off on one device, choose how long the model stays in
 memory after use on that device, change how much you need to have written before a note is

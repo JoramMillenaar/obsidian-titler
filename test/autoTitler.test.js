@@ -44,7 +44,7 @@ const {makeUntitledMatcher} = require("../dist/core/rules/untitled.js");
 
 const PAUSE = 5000;
 const words = (count) => Array.from({length: count}, (_, i) => `word${i}`).join(" ");
-const FORMAT = {casing: "sentence", length: "medium", style: "topic"};
+const FORMAT = {casing: "sentence", type: "heading"};
 
 /** A vault in memory, whose renames report back to the titler the way vault events do. */
 function setup({titles = ["Sourdough starter care", "Feeding schedule"], suggest, focused = () => false, available = true, taken = []} = {}) {

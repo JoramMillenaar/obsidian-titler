@@ -79,9 +79,9 @@ export class TitleService {
 			exclude: [request.currentName, ...this.deps.untitledNames(), ...avoid],
 		});
 
-		const {casing, length, style} = request.format;
+		const {casing, type} = request.format;
 		const more = request.avoid ? ["more", ...avoid] : [];
-		const key = hashText([this.deps.engine.config().id, casing, length, style, text, ...more].join("\u0000"));
+		const key = hashText([this.deps.engine.config().id, casing, type, text, ...more].join("\u0000"));
 		const cached = this.cache.get(key);
 		if (cached) {
 			const titles = finalize(cached);
