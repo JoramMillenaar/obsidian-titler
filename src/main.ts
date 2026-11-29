@@ -31,6 +31,7 @@ export default class Titler extends Plugin {
 			recall: (file, words) => container.memory.recall(file.path, words, container.format()),
 			remember: (file, titles, words) => container.memory.add(file.path, titles, words, container.format()),
 			format: () => container.format(),
+			autoGenerate: () => container.settingsRepo.get().autoTitle,
 			engineStatus: () => container.engine.status(),
 			subscribeEngine: (listener) => container.engine.subscribe(listener),
 			isDownloaded: () => container.engine.isDownloaded(),

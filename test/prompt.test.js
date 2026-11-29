@@ -24,22 +24,32 @@ test("a language hint names the language", () => {
 	assert.match(systemPrompt({casing: "sentence", type: "subtitle"}, {languageHint: "Dutch"}), /in Dutch/);
 });
 
-test("asking for more lists the titles to avoid, asks for a few extra, and samples the reply", () => {
+test("asking for more gives the titles shown as the model's own reply, then asks for more, sampled", () => {
 	const {buildTitleRequest} = require("../dist/core/title/request.js");
 	const format = {casing: "sentence", type: "heading"};
 	const first = buildTitleRequest(format, "Notes about feeding a sourdough starter", {exclude: ["Untitled"]});
-	const more = buildTitleRequest(format, "Notes about feeding a sourdough starter", {avoid: ["Starter feeding", "Rye flour ratios"], exclude: ["Untitled"]});
-	assert.match(more.messages[0].content, /suggested already, so give different ones: Starter feeding; Rye flour ratios\./);
-	assert.match(more.messages[0].content, /exactly 5 different titles/);
+	const more = buildTitleRequest(format, "Notes about feeding a sourdough starter", {avoid: ["Starter feeding", "Rye flour ratios"], exclude: ["Untitled"], temperature: 0.9});
+	assert.deepStrictEqual(more.messages.map((message) => message.role), ["system", "user", "assistant", "user"]);
+	assert.strictEqual(more.messages[0].content, first.messages[0].content, "the instructions don't list them: the model copied that list back");
+	assert.strictEqual(more.messages[2].content, "1. Starter feeding\n2. Rye flour ratios");
+	assert.match(more.messages[3].content, /Give 3 more, different from all of those above/);
 	assert.strictEqual(more.params.sample, true);
-	assert.strictEqual(more.params.stopAfterItems, 3, "still stops at three new ones");
-	assert.ok(more.params.maxNewTokens > first.params.maxNewTokens, "room for the extra titles");
+	assert.strictEqual(more.params.temperature, 0.9);
+	assert.strictEqual(more.params.stopAfterItems, 3, "stops at three new ones");
+	assert.ok(more.params.maxNewTokens > first.params.maxNewTokens, "room for titles that repeat");
 	assert.deepStrictEqual(more.params.countTitles, {format, exclude: ["Untitled", "Starter feeding", "Rye flour ratios"]});
 
-	assert.doesNotMatch(first.messages[0].content, /suggested already/);
+	assert.deepStrictEqual(first.messages.map((message) => message.role), ["system", "user"]);
 	assert.match(first.messages[0].content, /exactly 3 different titles/);
 	assert.strictEqual(first.params.sample, false);
+	assert.strictEqual(first.params.temperature, undefined);
 	assert.deepStrictEqual(first.params.countTitles, {format, exclude: ["Untitled"]});
+});
+
+test("a retry that found some titles already stops at the ones still needed", () => {
+	const {buildTitleRequest} = require("../dist/core/title/request.js");
+	const retry = buildTitleRequest({casing: "sentence", type: "heading"}, "Notes about feeding a sourdough starter", {avoid: ["Starter feeding"], needed: 1});
+	assert.strictEqual(retry.params.stopAfterItems, 1);
 });
 
 test("the note goes in the user message at the marker", () => {

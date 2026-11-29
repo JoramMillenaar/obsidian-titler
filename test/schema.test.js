@@ -10,11 +10,16 @@ test("missing or broken data gives the defaults", () => {
 });
 
 test("valid values are kept", () => {
-	const settings = normalizeSettings({casing: "title", titleType: "subtitle", minWords: 12.4, autoTitle: false});
+	const settings = normalizeSettings({casing: "title", titleType: "subtitle", minWords: 12.4, autoTitle: true});
 	assert.strictEqual(settings.casing, "title");
 	assert.strictEqual(settings.titleType, "subtitle");
 	assert.strictEqual(settings.minWords, 12);
-	assert.strictEqual(settings.autoTitle, false);
+	assert.strictEqual(settings.autoTitle, true);
+});
+
+test("titles are only generated automatically once that's turned on", () => {
+	assert.strictEqual(DEFAULT_SETTINGS.autoTitle, false);
+	assert.strictEqual(normalizeSettings({}).autoTitle, false);
 });
 
 test("a length and style from before title types become the closest type", () => {

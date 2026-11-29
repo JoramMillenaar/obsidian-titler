@@ -22,7 +22,10 @@ your browser, which you can read and edit before sending; it never includes your
 
 ## Settings
 
-- **Name untitled notes automatically**: on by default.
+- **Generate titles automatically**: off by default. Click a note's title and select **Generate
+  titles** to get suggestions; the AI model only loads when you do. Turned on, suggestions start as
+  soon as you click the title, and notes still called "Untitled" are named once you've written a
+  few sentences (each rename can be undone).
 - **Capitalization**: Sentence case, Title Case or lowercase.
 - **Title type**: the kind of title to write, from short to descriptive:
   - a heading ("Sourdough starter care")

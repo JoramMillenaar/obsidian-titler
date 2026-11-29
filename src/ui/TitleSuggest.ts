@@ -38,6 +38,8 @@ export type TitleSuggestDeps = {
 	/** Keeps titles the AI came up with for the note, for the next time. */
 	remember: (file: TFile, titles: string[], words: number) => void;
 	format: () => TitleFormat;
+	/** Whether titles are generated as soon as the popup opens; else only once the user asks. */
+	autoGenerate: () => boolean;
 	engineStatus: () => EngineStatus;
 	subscribeEngine: (listener: (status: EngineStatus) => void) => () => void;
 	isDownloaded: () => Promise<boolean>;
@@ -132,8 +134,12 @@ export class TitleSuggest extends AbstractInputSuggest<Row> {
 		this.scope.register([], "Tab", () => this.insertHighlighted());
 	}
 
-	/** Starts a session when the title gets focus, and opens the popup. */
-	begin(): void {
+	/**
+	 * Starts a session when the title gets focus, and opens the popup. The AI starts on new titles
+	 * right away with `generate` (the user asked for suggestions) or when titles are generated
+	 * automatically; otherwise the popup offers to.
+	 */
+	begin({generate = false}: {generate?: boolean} = {}): void {
 		const view = this.getView();
 		const file = view?.file;
 		if (this.disposed || !view || !file) return;
@@ -161,7 +167,7 @@ export class TitleSuggest extends AbstractInputSuggest<Row> {
 		if (heuristic && heuristicName && titleKey(heuristicName) !== titleKey(session.originalName)) {
 			session.rows.push({kind: "heuristic", title: heuristicName, hint: heuristic.source === "heading" ? "From first heading" : "From first line"});
 		}
-		this.startModelRows(session);
+		this.startModelRows(session, generate || this.deps.autoGenerate());
 		this.refresh(session);
 	}
 
@@ -240,8 +246,11 @@ export class TitleSuggest extends AbstractInputSuggest<Row> {
 		this.paint(row);
 	}
 
-	/** The AI's rows: titles it came up with before when there are any, else new ones. */
-	private startModelRows(session: Session): void {
+	/**
+	 * The AI's rows: titles it came up with before when there are any, else new ones when `generate`,
+	 * else a row to ask for them, so the model loads only when the user wants titles from it.
+	 */
+	private startModelRows(session: Session, generate: boolean): void {
 		if (this.deps.engineStatus().kind === "disabled") return;
 		const shown = new Set([session.originalName, ...session.rows.filter(isTitled).map((row) => row.title)].map(titleKey));
 		const remembered = this.deps.recall(session.file, session.words).filter((title) => {
@@ -251,15 +260,18 @@ export class TitleSuggest extends AbstractInputSuggest<Row> {
 			return true;
 		});
 		if (remembered.length === 0) {
-			void this.ask(session);
+			void this.ask(session, generate);
 			return;
 		}
 		session.rows.push(...remembered.map((title): Row => ({kind: "model", title})));
-		if (this.canAskForMore(session)) session.rows.push(this.moreRow());
+		if (this.canAskForMore(session)) session.rows.push(this.moreRow(session));
 	}
 
-	/** Asks the AI for titles (more of them when it gave some already), unless it has to be downloaded or failed to load. */
-	private async ask(session: Session): Promise<void> {
+	/**
+	 * Asks the AI for titles (more of them when it gave some already), unless it has to be downloaded
+	 * or failed to load. Without `generate`, only offers to: a row to select for titles.
+	 */
+	private async ask(session: Session, generate = true): Promise<void> {
 		const status = this.deps.engineStatus();
 		if (status.kind === "error") {
 			this.offer(session, {kind: "action", text: "Couldn't load the AI model. Select to try again.", action: "retry"});
@@ -270,7 +282,9 @@ export class TitleSuggest extends AbstractInputSuggest<Row> {
 			this.offer(session, {kind: "action", text: `Get AI suggestions: download the model (${formatBytes(this.deps.downloadBytes())})`, action: "download"});
 			return;
 		}
-		this.generate(session);
+		if (this.session !== session) return;
+		if (generate) this.generate(session);
+		else this.offer(session, this.moreRow(session));
 	}
 
 	private generate(session: Session): void {
@@ -319,7 +333,7 @@ export class TitleSuggest extends AbstractInputSuggest<Row> {
 			session.rows = session.rows.filter((row) => row.kind !== "model" || row.title !== null);
 			const titles = pending.filter(isTitled).map((row) => row.title);
 			if (titles.length) this.deps.remember(session.file, titles, session.words);
-			if (this.canAskForMore(session)) session.rows.push(this.moreRow());
+			if (this.canAskForMore(session)) session.rows.push(this.moreRow(session));
 		}, (error: unknown) => {
 			if (error instanceof GenerationCancelledError) return;
 			console.error("[Titler] Title suggestions failed:", error);
@@ -336,8 +350,10 @@ export class TitleSuggest extends AbstractInputSuggest<Row> {
 		});
 	}
 
-	private moreRow(): Row {
-		return {kind: "action", text: "Generate more titles", action: "more"};
+	/** The row that asks the AI for titles: for more of them once it gave some. */
+	private moreRow(session: Session): Row {
+		const more = session.rows.some((row) => row.kind === "model");
+		return {kind: "action", text: more ? "Generate more titles" : "Generate titles", action: "more"};
 	}
 
 	private canAskForMore(session: Session): boolean {

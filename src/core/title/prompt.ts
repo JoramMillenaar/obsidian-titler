@@ -14,8 +14,12 @@ export type PromptOptions = {
 	count?: number;
 	/** Name of the note's language, when known, to keep small models from answering in English. */
 	languageHint?: string;
-	/** Titles offered already, which the reply should not repeat. */
-	avoid?: string[];
+	/**
+	 * Asking for more: the titles offered already. They go in as the model's own earlier reply,
+	 * followed by a request for more: listed in the instructions instead ("these were suggested
+	 * already, give different ones"), Qwen3.5 2B often copied the list back word for word.
+	 */
+	previous?: string[];
 };
 
 /**
@@ -36,7 +40,6 @@ export function systemPrompt(format: TitleFormat, options: PromptOptions = {}): 
 		language,
 		"Be specific to what this note is about, in your own words rather than a line copied from it.",
 		"No quotes, emojis, hashtags or final punctuation. Reply with the list only.",
-		...(options.avoid?.length ? [`These titles were suggested already, so give different ones: ${options.avoid.join("; ")}.`] : []),
 	].join(" ");
 }
 
@@ -44,12 +47,26 @@ export function userPrompt(): string {
 	return `<note>\n${NOTE_MARKER}\n</note>`;
 }
 
+/** After the titles offered already: asks for new ones. */
+export function morePrompt(count: number = TITLE_COUNT): string {
+	return `Give ${count} more, different from all of those above. Same rules, numbered 1. to ${count}.`;
+}
+
+const numbered = (titles: string[]) => titles.map((title, index) => `${index + 1}. ${title}`).join("\n");
+
 /** The chat that asks for titles; the note itself goes in at {@link NOTE_MARKER}. */
 export function buildTitleMessages(format: TitleFormat, options: PromptOptions = {}): ChatMessage[] {
-	return [
+	const messages: ChatMessage[] = [
 		{role: "system", content: systemPrompt(format, options)},
 		{role: "user", content: userPrompt()},
 	];
+	if (options.previous?.length) {
+		messages.push(
+			{role: "assistant", content: numbered(options.previous)},
+			{role: "user", content: morePrompt(options.count)},
+		);
+	}
+	return messages;
 }
 
 /** Output budget for one reply: the list, numbering and line breaks included. */

@@ -3,7 +3,7 @@ import { primaryTitleElement, titleElementsFor } from "../obsidian/titleElements
 import { TitleSuggest, TitleSuggestDeps } from "./TitleSuggest";
 
 export type RegisterTitleSuggestDeps = TitleSuggestDeps & {
-	/** Loads the model ahead of the request, when that won't start a download. */
+	/** Loads the model ahead of the request, when that won't start a download. Only when titles are about to be generated. */
 	prewarm: () => void;
 	/** The user started or stopped editing `file`'s name. */
 	onTitleFocus?: (file: TFile) => void;
@@ -18,6 +18,8 @@ type Attached = {suggest: TitleSuggest; el: HTMLElement; detach: () => void};
  */
 export function registerTitleSuggest(plugin: Plugin, deps: RegisterTitleSuggestDeps): {open(view: MarkdownView): boolean} {
 	const attached = new Map<HTMLElement, Attached>();
+	/** The title the command is focusing: its popup generates titles straight away. */
+	let generateOnFocus: HTMLElement | null = null;
 
 	const viewOf = (leaf: WorkspaceLeaf) => () => (leaf.view instanceof MarkdownView ? leaf.view : null);
 
@@ -26,8 +28,11 @@ export function registerTitleSuggest(plugin: Plugin, deps: RegisterTitleSuggestD
 		const suggest = new TitleSuggest(plugin.app, el, getView, deps);
 		const onFocus = () => {
 			const file = getView()?.file;
-			deps.prewarm();
-			suggest.begin();
+			const generate = generateOnFocus === el;
+			generateOnFocus = null;
+			// The model loads only when titles are on their way: asked for, or generated automatically.
+			if (generate || deps.autoGenerate()) deps.prewarm();
+			suggest.begin({generate});
 			if (file) deps.onTitleFocus?.(file);
 		};
 		const onBlur = () => {
@@ -73,11 +78,21 @@ export function registerTitleSuggest(plugin: Plugin, deps: RegisterTitleSuggestD
 	});
 
 	return {
+		/** Focuses the note's title with its popup generating titles: the user asked for them. */
 		open(view: MarkdownView): boolean {
 			sync();
 			const el = primaryTitleElement(view);
 			if (!el) return false;
+			const entry = attached.get(el);
+			if (entry && el.doc.activeElement === el) {
+				// Focused already, so no focus event: start over, generating.
+				deps.prewarm();
+				entry.suggest.begin({generate: true});
+				return true;
+			}
+			generateOnFocus = el;
 			el.focus();
+			generateOnFocus = null;
 			return true;
 		},
 	};

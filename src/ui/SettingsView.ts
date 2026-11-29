@@ -26,8 +26,8 @@ export class SettingsView extends PluginSettingTab {
 
 		return [
 			{
-				name: "Name untitled notes automatically",
-				desc: "When a note is still called “Untitled” and you've written a few sentences, it gets a title once you pause typing or switch notes. You can undo each one.",
+				name: "Generate titles automatically",
+				desc: "Off: the AI only runs when you select “Generate titles” under a note's title. On: suggestions start as soon as you click a note's title, and a note still called “Untitled” gets a title once you've written a few sentences and pause typing or switch notes. You can undo each one.",
 				control: {type: "toggle", key: "autoTitle"},
 			},
 			{

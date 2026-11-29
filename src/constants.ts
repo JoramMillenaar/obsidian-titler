@@ -22,10 +22,18 @@ export const MAX_UNLOAD_AFTER_SECONDS = 24 * 60 * 60;
 export const TITLE_COUNT = 3;
 
 /**
- * How many titles asking for more asks for: some repeat ones already shown, so a few extra, and
- * the reply stops once TITLE_COUNT new ones are in.
+ * Asking for more gets an output budget for this many titles: some repeat ones already shown, so
+ * room for a few extra, and the reply stops once TITLE_COUNT new ones are in.
  */
 export const MORE_TITLE_COUNT = 5;
+
+/**
+ * Asking for more tries until it has TITLE_COUNT new titles, at most once per temperature here,
+ * each a little more adventurous than the last. Measured on Qwen3.5 2B (four notes in English and
+ * Dutch, headings and FAQ questions, three rounds of "more" each): the first try gave three new
+ * titles in about 90% of rounds; with the retries, every round did.
+ */
+export const MORE_TITLE_TEMPERATURES = [0.7, 0.9, 1.0];
 
 /**
  * Words of actual text (frontmatter, code, links and embeds don't count) a note needs before titles
@@ -148,7 +156,7 @@ export const TITLE_TYPES: Record<TitleType, TitleTypeConfig> = {
 };
 
 export const DEFAULT_SETTINGS: TitlerSettings = {
-	autoTitle: true,
+	autoTitle: false,
 	casing: "sentence",
 	titleType: "heading",
 	minWords: 30,

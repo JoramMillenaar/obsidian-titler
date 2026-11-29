@@ -44,6 +44,10 @@ export type GenerationModelConfig = {
 };
 
 export interface TitlerSettings {
+	/**
+	 * Generate titles without being asked: in the title's popup as soon as it opens, and to name
+	 * Untitled notes. Off, the model loads only when the user selects "Generate titles".
+	 */
 	autoTitle: boolean;
 	casing: Casing;
 	titleType: TitleType;
