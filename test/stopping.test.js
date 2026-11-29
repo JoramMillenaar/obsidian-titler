@@ -4,7 +4,7 @@ const assert = require("node:assert");
 const {createListStream} = require("../dist/core/title/parse.js");
 const {hasEnoughItems} = require("../dist/core/title/stopping.js");
 
-const FORMAT = {casing: "sentence", length: "medium", style: "topic"};
+const FORMAT = {casing: "sentence", type: "heading"};
 const NOTE = "Fed the sourdough starter twice today with rye flour. It doubled in five hours.";
 
 /** Streams `reply` line by line, returning the line after which the reply would stop (or null). */

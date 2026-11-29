@@ -8,6 +8,10 @@ test("sentence case capitalizes the first word and keeps acronyms and brands", (
 	assert.strictEqual(applyCasing("macOS tips", "sentence"), "macOS tips");
 });
 
+test("sentence case keeps the English \"I\"", () => {
+	assert.strictEqual(applyCasing("How Do I Mount A NAS Share When I'm Offline", "sentence", "mount the share"), "How do I mount a NAS share when I'm offline");
+});
+
 test("sentence case lowers a Title-Cased reply when the note doesn't capitalize those words", () => {
 	const note = "Feeding the starter twice a day keeps it active. Starter care matters.";
 	assert.strictEqual(applyCasing("Sourdough Starter Care Routine", "sentence", note), "Sourdough starter care routine");

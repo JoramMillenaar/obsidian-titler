@@ -4,7 +4,7 @@ const assert = require("node:assert");
 const {TitleService} = require("../dist/titling/titleService.js");
 const {GenerationCancelledError} = require("../dist/generation/engine.js");
 
-const FORMAT = {casing: "sentence", length: "medium", style: "topic"};
+const FORMAT = {casing: "sentence", type: "heading"};
 const NOTE = "Fed the sourdough starter twice today with rye flour. It doubled in five hours, so the next bake is on Saturday morning.";
 const REPLY = "1. Sourdough starter feeding\n2. Rye starter rise time\n3. Saturday bake plan";
 
@@ -66,7 +66,7 @@ test("a repeated request is answered from the cache", async () => {
 	assert.strictEqual(engine.calls.length, 1);
 	assert.strictEqual(again.length, 3);
 
-	const claim = titles.suggest({markdown: NOTE, currentName: "Untitled", format: {...FORMAT, style: "claim"}, lane: "interactive"});
+	const claim = titles.suggest({markdown: NOTE, currentName: "Untitled", format: {...FORMAT, type: "claim"}, lane: "interactive"});
 	await tick();
 	assert.strictEqual(engine.calls.length, 2, "another format asks the model again");
 	engine.calls[1].finish();
@@ -132,14 +132,14 @@ test("asking for more avoids the titles shown, and isn't answered from the cache
 	const first = titles.suggest({markdown: NOTE, currentName: "Untitled", format: FORMAT, lane: "interactive", avoid});
 	await tick();
 	assert.strictEqual(engine.calls[0].request.params.sample, true);
-	assert.match(engine.calls[0].request.messages[0].content, /Sourdough starter feeding; Rye starter rise time/);
-	engine.calls[0].finish("1. Sourdough starter feeding\n2. Saturday bake plan\n3. Hydration notes");
-	assert.deepStrictEqual(await first, ["Saturday bake plan", "Hydration notes"]);
+	assert.strictEqual(engine.calls[0].request.messages[2].content, "1. Sourdough starter feeding\n2. Rye starter rise time");
+	engine.calls[0].finish("1. Sourdough starter feeding\n2. Saturday bake plan\n3. Hydration notes\n4. Levain timing");
+	assert.deepStrictEqual(await first, ["Saturday bake plan", "Hydration notes", "Levain timing"]);
 
 	const again = titles.suggest({markdown: NOTE, currentName: "Untitled", format: FORMAT, lane: "interactive", avoid});
 	await tick();
 	assert.strictEqual(engine.calls.length, 2, "asked the model again");
-	engine.calls[1].finish();
+	engine.calls[1].finish("1. Saturday bake plan\n2. Hydration notes\n3. Levain timing");
 	await again;
 
 	const plain = titles.suggest({markdown: NOTE, currentName: "Untitled", format: FORMAT, lane: "interactive"});
@@ -148,4 +148,58 @@ test("asking for more avoids the titles shown, and isn't answered from the cache
 	assert.strictEqual(engine.calls[2].request.params.sample, false);
 	engine.calls[2].finish();
 	await plain;
+});
+
+test("asking for more asks again, warmer, until three new titles are in", async () => {
+	const engine = fakeEngine();
+	const updates = [];
+	const avoid = ["Sourdough starter feeding", "Rye starter rise time"];
+	const result = service(engine).suggest({markdown: NOTE, currentName: "Untitled", format: FORMAT, lane: "interactive", avoid, onTitles: (titles) => updates.push(titles)});
+	await tick();
+	// The reply only repeats what was shown.
+	engine.calls[0].finish("1. Sourdough starter feeding\n2. Rye starter rise time");
+	await tick();
+	assert.strictEqual(engine.calls.length, 2, "asked again");
+	const second = engine.calls[1].request;
+	assert.ok(second.params.temperature > engine.calls[0].request.params.temperature, "a little more adventurous");
+	assert.strictEqual(second.params.stopAfterItems, 3);
+
+	engine.calls[1].stream("1. Saturday bake plan\n");
+	assert.deepStrictEqual(updates.at(-1), ["Saturday bake plan"], "titles stream in from a retry too");
+	engine.calls[1].finish("1. Saturday bake plan\n2. Rye starter rise time\n3. Hydration notes");
+	await tick();
+	assert.strictEqual(engine.calls.length, 3, "still one short");
+	const third = engine.calls[2].request;
+	assert.strictEqual(third.params.stopAfterItems, 1, "only the one still needed");
+	assert.strictEqual(third.messages[2].content, "1. Sourdough starter feeding\n2. Rye starter rise time\n3. Saturday bake plan\n4. Hydration notes", "the new ones count as shown");
+	engine.calls[2].finish("1. Hydration notes\n2. Levain timing");
+
+	assert.deepStrictEqual(await result, ["Saturday bake plan", "Hydration notes", "Levain timing"]);
+	assert.strictEqual(engine.calls.length, 3);
+});
+
+test("asking for more gives up after a few tries", async () => {
+	const engine = fakeEngine();
+	const {MORE_TITLE_TEMPERATURES} = require("../dist/constants.js");
+	const avoid = ["Sourdough starter feeding"];
+	const result = service(engine).suggest({markdown: NOTE, currentName: "Untitled", format: FORMAT, lane: "interactive", avoid});
+	for (let i = 0; i < MORE_TITLE_TEMPERATURES.length; i++) {
+		await tick();
+		engine.calls[i].finish("1. Sourdough starter feeding");
+	}
+	assert.deepStrictEqual(await result, []);
+	assert.strictEqual(engine.calls.length, MORE_TITLE_TEMPERATURES.length);
+});
+
+test("cancelling while asking for more again stops the retries", async () => {
+	const engine = fakeEngine();
+	const controller = new AbortController();
+	const result = service(engine).suggest({markdown: NOTE, currentName: "Untitled", format: FORMAT, lane: "interactive", avoid: ["Sourdough starter feeding"], signal: controller.signal});
+	await tick();
+	engine.calls[0].finish("1. Sourdough starter feeding");
+	await tick();
+	controller.abort();
+	await assert.rejects(result, GenerationCancelledError);
+	await tick();
+	assert.strictEqual(engine.calls.length, 2);
 });

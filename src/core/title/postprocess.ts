@@ -1,8 +1,8 @@
 import { TitleFormat } from "../../types";
-import { TITLE_COUNT, TITLE_LENGTHS } from "../../constants";
+import { MAX_TITLE_CHARS, TITLE_COUNT, TITLE_TYPES } from "../../constants";
 import { isUnspacedScript, words } from "../text/words";
 import { applyCasing } from "./casing";
-import { sanitizeFileName } from "./filename";
+import { cleanFileName, sanitizeFileName } from "./filename";
 
 const QUOTES = /^["'“”‘’«»„‚「」『』*_`]+|["'“”‘’«»„‚「」『』*_`]+$/g;
 // Labels models put before a title. A colon inside a title ("Python: decorators") is kept.
@@ -54,20 +54,23 @@ export type FinalizeContext = {
 
 /**
  * Raw list items → the titles to offer, in order: cleaned, length-checked, cased, made safe as
- * file names, deduplicated. Over-long items are dropped rather than cut, since a cut title reads
- * broken; titles in scripts without spaces aren't word-counted.
+ * file names, deduplicated. Items far longer than the title type runs, or too long for a file name,
+ * are dropped rather than cut, since a cut title reads broken; titles in scripts without spaces
+ * aren't word-counted.
  */
 export function finalizeTitles(items: string[], context: FinalizeContext): string[] {
-	const {maxWords} = TITLE_LENGTHS[context.format.length];
+	const {maxWords} = TITLE_TYPES[context.format.type];
 	const seen = new Set(context.exclude.map(titleKey));
 	const titles: string[] = [];
 
 	for (const item of items) {
 		const cleaned = cleanTitle(item);
 		if (!cleaned) continue;
-		if (!isUnspacedScript(cleaned) && words(cleaned).length > Math.ceil(maxWords * 1.5)) continue;
+		if (!isUnspacedScript(cleaned) && words(cleaned).length > maxWords) continue;
 
-		const title = sanitizeFileName(applyCasing(cleaned, context.format.casing, context.sourceText));
+		const cased = applyCasing(cleaned, context.format.casing, context.sourceText);
+		if (cleanFileName(cased).length > MAX_TITLE_CHARS) continue;
+		const title = sanitizeFileName(cased);
 		const key = titleKey(title);
 		if (!title || !key || seen.has(key) || GENERIC_TITLES.has(key)) continue;
 		seen.add(key);

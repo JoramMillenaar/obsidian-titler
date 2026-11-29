@@ -1,15 +1,15 @@
 import { App, Notice, Plugin, PluginSettingTab, SettingDefinitionItem } from "obsidian";
 import { AppContainer } from "../appContainer";
-import { MAX_UNLOAD_AFTER_SECONDS, MIN_TITLE_WORDS, REPO_URL, TITLE_CASINGS, TITLE_LENGTHS, TITLE_STYLES } from "../constants";
-import { TitleStyle, TitlerSettings } from "../types";
+import { MAX_UNLOAD_AFTER_SECONDS, MIN_TITLE_WORDS, REPO_URL, TITLE_CASINGS, TITLE_TYPES } from "../constants";
+import { TitlerSettings, TitleType } from "../types";
 import { feedbackIssueUrl, FeedbackKind } from "../core/feedback";
 import { formatBytes, settingsStatusText } from "../status/modelMessages";
 
 /** Keys the declarative controls read and write; the unload delay is a device setting. */
-type ControlKey = "autoTitle" | "casing" | "length" | "minWords" | "advancedOpen" | "unloadAfterSeconds";
+type ControlKey = "autoTitle" | "casing" | "minWords" | "advancedOpen" | "unloadAfterSeconds";
 
-function styleDescription(style: TitleStyle): string {
-	return `For example: “${TITLE_STYLES[style].example}”.`;
+function titleTypeDescription(type: TitleType): string {
+	return `Titles are written the way this kind of title is. For example: “${TITLE_TYPES[type].example}”.`;
 }
 
 export class SettingsView extends PluginSettingTab {
@@ -26,8 +26,8 @@ export class SettingsView extends PluginSettingTab {
 
 		return [
 			{
-				name: "Name untitled notes automatically",
-				desc: "When a note is still called “Untitled” and you've written a few sentences, it gets a title once you pause typing or switch notes. You can undo each one.",
+				name: "Generate titles automatically",
+				desc: "Off: the AI only runs when you select “Generate titles” under a note's title. On: suggestions start as soon as you click a note's title, and a note still called “Untitled” gets a title once you've written a few sentences and pause typing or switch notes. You can undo each one.",
 				control: {type: "toggle", key: "autoTitle"},
 			},
 			{
@@ -39,23 +39,15 @@ export class SettingsView extends PluginSettingTab {
 				},
 			},
 			{
-				name: "Length",
-				control: {
-					type: "dropdown",
-					key: "length",
-					options: Object.fromEntries(Object.entries(TITLE_LENGTHS).map(([id, length]) => [id, length.label])),
-				},
-			},
-			{
-				name: "Style",
+				name: "Title type",
 				render: (setting) => {
-					setting.setDesc(styleDescription(settings.style));
+					setting.setDesc(titleTypeDescription(settings.titleType));
 					setting.addDropdown((dropdown) => {
-						for (const [id, style] of Object.entries(TITLE_STYLES)) dropdown.addOption(id, style.label);
-						dropdown.setValue(this.container.settingsRepo.get().style);
+						for (const [id, type] of Object.entries(TITLE_TYPES)) dropdown.addOption(id, type.label);
+						dropdown.setValue(this.container.settingsRepo.get().titleType);
 						dropdown.onChange(async (value) => {
-							setting.setDesc(styleDescription(value as TitleStyle));
-							await this.container.settingsRepo.updatePartial({style: value as TitleStyle});
+							setting.setDesc(titleTypeDescription(value as TitleType));
+							await this.container.settingsRepo.updatePartial({titleType: value as TitleType});
 						});
 					});
 				},

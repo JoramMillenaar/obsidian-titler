@@ -208,7 +208,7 @@ async function generate(loaded: TransformersModel, request: GenerationRequest, h
 		}
 		return forward(modelInputs);
 	};
-	const sampling = request.params.sample ? config.sampling : null;
+	const sampling = request.params.sample ? {...config.sampling, temperature: request.params.temperature ?? config.sampling.temperature} : null;
 	try {
 		await model.generate({
 			...inputs,

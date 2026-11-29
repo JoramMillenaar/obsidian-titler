@@ -88,6 +88,9 @@ function capitalizationRate(text: string): number {
 	return total === 0 ? 0 : capitalized / total;
 }
 
+// English "I" and its contractions, which questions in the first person are full of.
+const ENGLISH_I = /^I(['’](m|ve|d|ll))?$/;
+
 // Above this, the note's language capitalizes nouns, so a capitalized word it doesn't use may be one too.
 const NOUN_CAPITALIZING_RATE = 0.2;
 
@@ -100,7 +103,7 @@ function toSentenceCase(title: string, sourceText: string): string {
 	let nounCapitalizing: boolean | null = null;
 
 	return mapWords(title, (word, index) => {
-		if (hasDeliberateCasing(word)) return word;
+		if (hasDeliberateCasing(word) || ENGLISH_I.test(word)) return word;
 		if (index === 0) return capitalize(word);
 		if (!isCapitalized(word)) return word;
 		const {capitalized, lowercase} = usageIn(sourceText, word);

@@ -94,8 +94,8 @@ export class AppContainer {
 	}
 
 	format(): TitleFormat {
-		const {casing, length, style} = this.settingsRepo.get();
-		return {casing, length, style};
+		const {casing, titleType} = this.settingsRepo.get();
+		return {casing, type: titleType};
 	}
 
 	isUntitled(basename: string): boolean {
@@ -133,14 +133,14 @@ export class AppContainer {
 
 	collectEnvironment(): Environment {
 		const status = this.engine.status();
-		const {casing, length, style, autoTitle, minWords} = this.settingsRepo.get();
+		const {casing, titleType, autoTitle, minWords} = this.settingsRepo.get();
 		return {
 			pluginVersion: this.plugin.manifest.version,
 			obsidianVersion: apiVersion,
 			platform: [Platform.isMacOS ? "macOS" : Platform.isWin ? "Windows" : Platform.isLinux ? "Linux" : "other", Platform.isMobile ? "mobile" : "desktop"].join(" "),
 			model: this.engine.config().label,
 			engine: status.kind === "ready" ? `ready on ${status.device} (${status.dtype})` : status.kind === "error" ? `error: ${status.message}` : status.kind,
-			settings: `auto-title ${autoTitle ? "on" : "off"}, ${minWords} words, ${casing}, ${length}, ${style}`,
+			settings: `auto-title ${autoTitle ? "on" : "off"}, ${minWords} words, ${casing}, ${titleType}`,
 		};
 	}
 

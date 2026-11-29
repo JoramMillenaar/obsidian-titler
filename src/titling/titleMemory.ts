@@ -6,7 +6,7 @@ export const MAX_REMEMBERED_TITLES = 12;
 
 type Remembered = {title: string; key: string; words: number; format: string};
 
-const formatKey = ({casing, length, style}: TitleFormat) => `${casing}/${length}/${style}`;
+const formatKey = ({casing, type}: TitleFormat) => `${casing}/${type}`;
 
 /**
  * The titles the AI came up with for each note this session, to name it automatically or in the

@@ -1,15 +1,8 @@
-import { Casing, ChatMessage, TitleFormat, TitleLength, TitleStyle } from "../../types";
-import { TITLE_COUNT, TITLE_LENGTHS } from "../../constants";
+import { Casing, ChatMessage, TitleFormat } from "../../types";
+import { TITLE_COUNT, TITLE_TYPES } from "../../constants";
 
 /** Where the note's text goes in the prompt. The worker fills it in after cutting the note to the model's token budget. */
 export const NOTE_MARKER = "{{NOTE}}";
-
-// No example titles here: small models copy an example into their answer for unrelated notes.
-export const STYLE_INSTRUCTIONS: Record<TitleStyle, string> = {
-	topic: "Each title names the note's main topic as a short noun phrase, the way a heading would.",
-	claim: "Each title states the note's main idea or conclusion as a short, specific statement.",
-	question: "Each title is the main question the note answers.",
-};
 
 export const CASING_INSTRUCTIONS: Record<Casing, string> = {
 	sentence: "Use sentence case.",
@@ -17,35 +10,36 @@ export const CASING_INSTRUCTIONS: Record<Casing, string> = {
 	lower: "Use lowercase.",
 };
 
-export function lengthInstruction(length: TitleLength): string {
-	const {minWords, maxWords} = TITLE_LENGTHS[length];
-	return length === "long"
-		? `Use at most ${maxWords} words per title.`
-		: `Use ${minWords} to ${maxWords} words per title.`;
-}
-
 export type PromptOptions = {
 	count?: number;
 	/** Name of the note's language, when known, to keep small models from answering in English. */
 	languageHint?: string;
-	/** Titles offered already, which the reply should not repeat. */
-	avoid?: string[];
+	/**
+	 * Asking for more: the titles offered already. They go in as the model's own earlier reply,
+	 * followed by a request for more: listed in the instructions instead ("these were suggested
+	 * already, give different ones"), Qwen3.5 2B often copied the list back word for word.
+	 */
+	previous?: string[];
 };
 
+/**
+ * The type is what's asked for ("3 different book subtitles"), not a hint beside a request for
+ * titles: next to "titles", the model writes headings whatever the hint says. No example titles
+ * here: small models copy an example into their answer for unrelated notes.
+ */
 export function systemPrompt(format: TitleFormat, options: PromptOptions = {}): string {
 	const count = options.count ?? TITLE_COUNT;
+	const type = TITLE_TYPES[format.type];
 	const language = options.languageHint
-		? `Write the titles in ${options.languageHint}, the language of the note.`
-		: "Write the titles in the same language as the note.";
+		? `Write them in ${options.languageHint}, the language of the note.`
+		: "Write them in the same language as the note.";
 	return [
-		`You name notes. Read the note and reply with exactly ${count} different titles for it, one per line, numbered 1. to ${count}.`,
-		STYLE_INSTRUCTIONS[format.style],
-		lengthInstruction(format.length),
+		`You name notes. Read the note and reply with exactly ${count} different ${type.plural} for it, one per line, numbered 1. to ${count}.`,
+		`Each is ${type.description}, about the note as a whole.`,
 		CASING_INSTRUCTIONS[format.casing],
 		language,
 		"Be specific to what this note is about, in your own words rather than a line copied from it.",
 		"No quotes, emojis, hashtags or final punctuation. Reply with the list only.",
-		...(options.avoid?.length ? [`These titles were suggested already, so give different ones: ${options.avoid.join("; ")}.`] : []),
 	].join(" ");
 }
 
@@ -53,15 +47,29 @@ export function userPrompt(): string {
 	return `<note>\n${NOTE_MARKER}\n</note>`;
 }
 
+/** After the titles offered already: asks for new ones. */
+export function morePrompt(count: number = TITLE_COUNT): string {
+	return `Give ${count} more, different from all of those above. Same rules, numbered 1. to ${count}.`;
+}
+
+const numbered = (titles: string[]) => titles.map((title, index) => `${index + 1}. ${title}`).join("\n");
+
 /** The chat that asks for titles; the note itself goes in at {@link NOTE_MARKER}. */
 export function buildTitleMessages(format: TitleFormat, options: PromptOptions = {}): ChatMessage[] {
-	return [
+	const messages: ChatMessage[] = [
 		{role: "system", content: systemPrompt(format, options)},
 		{role: "user", content: userPrompt()},
 	];
+	if (options.previous?.length) {
+		messages.push(
+			{role: "assistant", content: numbered(options.previous)},
+			{role: "user", content: morePrompt(options.count)},
+		);
+	}
+	return messages;
 }
 
 /** Output budget for one reply: the list, numbering and line breaks included. */
 export function maxNewTokens(format: TitleFormat): number {
-	return TITLE_LENGTHS[format.length].maxNewTokens;
+	return TITLE_TYPES[format.type].maxNewTokens;
 }

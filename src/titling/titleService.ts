@@ -1,12 +1,12 @@
 import { TitleFormat } from "../types";
-import { MAX_PROMPT_CHARS, MIN_TITLE_WORDS } from "../constants";
+import { MAX_PROMPT_CHARS, MIN_TITLE_WORDS, MORE_TITLE_TEMPERATURES, TITLE_COUNT } from "../constants";
 import { LruCache } from "../core/util/lru";
 import { hashText } from "../core/text/hash";
 import { toPlainText } from "../core/text/plainText";
 import { countWords } from "../core/text/words";
 import { createListStream, parseList } from "../core/title/parse";
 import { finalizeTitles } from "../core/title/postprocess";
-import { buildTitleRequest } from "../core/title/request";
+import { buildTitleRequest, TitleRequestOptions } from "../core/title/request";
 import { GenerationCancelledError, GenerateOptions } from "../generation/engine";
 import { GenerationRequest, GenerationResult, Lane } from "../generation/protocol";
 
@@ -29,7 +29,8 @@ export type SuggestTitlesRequest = {
 	onTitles?: (titles: string[]) => void;
 	/**
 	 * Asking for more: the titles already offered, which the reply mustn't repeat. The reply is
-	 * sampled rather than the model's single likeliest one, so asking again gives new titles.
+	 * sampled rather than the model's single likeliest one, so asking again gives new titles, and the
+	 * model is asked again (up to a few times) while fewer than TITLE_COUNT new ones are in.
 	 */
 	avoid?: string[];
 };
@@ -79,9 +80,9 @@ export class TitleService {
 			exclude: [request.currentName, ...this.deps.untitledNames(), ...avoid],
 		});
 
-		const {casing, length, style} = request.format;
+		const {casing, type} = request.format;
 		const more = request.avoid ? ["more", ...avoid] : [];
-		const key = hashText([this.deps.engine.config().id, casing, length, style, text, ...more].join("\u0000"));
+		const key = hashText([this.deps.engine.config().id, casing, type, text, ...more].join("\u0000"));
 		const cached = this.cache.get(key);
 		if (cached) {
 			const titles = finalize(cached);
@@ -131,25 +132,45 @@ export class TitleService {
 
 	private start(key: string, text: string, request: SuggestTitlesRequest): InFlight {
 		const controller = new AbortController();
-		const stream = createListStream();
 		const flight: InFlight = {controller, waiting: 0, items: [], listeners: new Set(), done: Promise.resolve([])};
-
 		const exclude = [request.currentName, ...this.deps.untitledNames()];
-		flight.done = this.deps.engine.generate(buildTitleRequest(request.format, text, {avoid: request.avoid, exclude}), {
-			lane: request.lane,
-			signal: controller.signal,
-			onDelta: (delta) => {
-				if (stream.push(delta).length === 0) return;
-				flight.items = stream.items();
-				for (const listener of flight.listeners) listener(flight.items);
-			},
-		}).then((result) => {
+
+		/** One reply; its items come after `before`, the items of earlier tries. */
+		const attempt = async (options: TitleRequestOptions, before: string[]): Promise<string[]> => {
+			const stream = createListStream();
+			const result = await this.deps.engine.generate(buildTitleRequest(request.format, text, {...options, exclude}), {
+				lane: request.lane,
+				signal: controller.signal,
+				onDelta: (delta) => {
+					if (stream.push(delta).length === 0) return;
+					flight.items = [...before, ...stream.items()];
+					for (const listener of flight.listeners) listener(flight.items);
+				},
+			});
 			// The whole reply is the source of truth; the stream only fed the early updates.
-			const items = parseList(result.text);
-			// Asking for more again should give new titles, not this sampled reply a second time.
-			if (!request.avoid) this.cache.set(key, items);
+			return [...before, ...parseList(result.text)];
+		};
+
+		const run = async (): Promise<string[]> => {
+			const avoid = request.avoid;
+			if (!avoid) {
+				const items = await attempt({}, []);
+				this.cache.set(key, items);
+				return items;
+			}
+			// Asking for more: a reply can still repeat what was shown, so ask again (a little more
+			// adventurously) until there are enough new ones. Not cached: asking for more again should
+			// give new titles, not these a second time.
+			let items: string[] = [];
+			for (const temperature of MORE_TITLE_TEMPERATURES) {
+				const found = finalizeTitles(items, {format: request.format, sourceText: text, exclude: [...exclude, ...avoid]});
+				if (found.length >= TITLE_COUNT) break;
+				items = await attempt({avoid: [...avoid, ...found], needed: TITLE_COUNT - found.length, temperature}, items);
+			}
 			return items;
-		}).finally(() => {
+		};
+
+		flight.done = run().finally(() => {
 			this.inFlight.delete(key);
 		});
 

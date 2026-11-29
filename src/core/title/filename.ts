@@ -12,11 +12,11 @@ function truncate(text: string, max: number): string {
 }
 
 /**
- * Makes `title` usable as a note's file name, keeping it readable: a colon becomes a dash and
- * brackets become parentheses rather than disappearing. Returns "" when nothing usable is left.
+ * `title` with what a file name can't hold replaced, keeping it readable: a colon becomes a dash
+ * and brackets become parentheses rather than disappearing. Not cut to length.
  */
-export function sanitizeFileName(title: string): string {
-	const cleaned = title
+export function cleanFileName(title: string): string {
+	return title
 		.replace(/\p{Cc}/gu, " ")
 		.replace(/\s*:\s*/g, " - ")
 		.replace(/\[/g, "(")
@@ -26,8 +26,11 @@ export function sanitizeFileName(title: string): string {
 		.trim()
 		.replace(/^[.\s-]+/, "")
 		.replace(/[.\s]+$/, "");
+}
 
-	const name = truncate(cleaned, MAX_TITLE_CHARS).replace(/[.\s-]+$/, "");
+/** `title` as a usable file name ({@link cleanFileName}), cut to MAX_TITLE_CHARS. Returns "" when nothing usable is left. */
+export function sanitizeFileName(title: string): string {
+	const name = truncate(cleanFileName(title), MAX_TITLE_CHARS).replace(/[.\s-]+$/, "");
 	return RESERVED_WINDOWS_NAMES.test(name) ? "" : name;
 }
 

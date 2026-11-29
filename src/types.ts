@@ -1,14 +1,12 @@
 export type Casing = "sentence" | "title" | "lower";
 
-export type TitleLength = "short" | "medium" | "long";
-
-export type TitleStyle = "topic" | "claim" | "question";
+/** The kind of title to write, named after one the model and the user both know: see TITLE_TYPES. */
+export type TitleType = "heading" | "headline" | "subtitle" | "question" | "claim";
 
 /** How generated titles should read: what the user picks in settings. */
 export type TitleFormat = {
 	casing: Casing;
-	length: TitleLength;
-	style: TitleStyle;
+	type: TitleType;
 };
 
 export type GenerationModelId = "qwen3.5-2b";
@@ -46,10 +44,13 @@ export type GenerationModelConfig = {
 };
 
 export interface TitlerSettings {
+	/**
+	 * Generate titles without being asked: in the title's popup as soon as it opens, and to name
+	 * Untitled notes. Off, the model loads only when the user selects "Generate titles".
+	 */
 	autoTitle: boolean;
 	casing: Casing;
-	length: TitleLength;
-	style: TitleStyle;
+	titleType: TitleType;
 	/** Words a note needs before it is named automatically. */
 	minWords: number;
 	advancedOpen: boolean;

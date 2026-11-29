@@ -17,6 +17,8 @@ export type GenerationParams = {
 	countTitles?: {format: TitleFormat; exclude: string[]};
 	/** Sample with the model's {@link GenerationModelConfig.sampling} instead of always taking the likeliest token. */
 	sample?: boolean;
+	/** When sampling: this temperature instead of the model's own. */
+	temperature?: number;
 };
 
 export type GenerationRequest = {

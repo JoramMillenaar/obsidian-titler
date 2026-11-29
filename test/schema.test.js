@@ -10,12 +10,29 @@ test("missing or broken data gives the defaults", () => {
 });
 
 test("valid values are kept", () => {
-	const settings = normalizeSettings({casing: "title", length: "short", style: "claim", minWords: 12.4, autoTitle: false});
+	const settings = normalizeSettings({casing: "title", titleType: "subtitle", minWords: 12.4, autoTitle: true});
 	assert.strictEqual(settings.casing, "title");
-	assert.strictEqual(settings.length, "short");
-	assert.strictEqual(settings.style, "claim");
+	assert.strictEqual(settings.titleType, "subtitle");
 	assert.strictEqual(settings.minWords, 12);
-	assert.strictEqual(settings.autoTitle, false);
+	assert.strictEqual(settings.autoTitle, true);
+});
+
+test("titles are only generated automatically once that's turned on", () => {
+	assert.strictEqual(DEFAULT_SETTINGS.autoTitle, false);
+	assert.strictEqual(normalizeSettings({}).autoTitle, false);
+});
+
+test("a length and style from before title types become the closest type", () => {
+	const typeOf = (legacy) => normalizeSettings(legacy).titleType;
+	assert.strictEqual(typeOf({length: "short", style: "topic"}), "heading");
+	assert.strictEqual(typeOf({length: "medium", style: "topic"}), "heading");
+	assert.strictEqual(typeOf({length: "long", style: "topic"}), "subtitle");
+	assert.strictEqual(typeOf({length: "short", style: "claim"}), "claim");
+	assert.strictEqual(typeOf({length: "long", style: "question"}), "question");
+	assert.strictEqual(typeOf({titleType: "headline", style: "question"}), "headline", "a title type wins over a leftover style");
+	assert.strictEqual(typeOf({titleType: "haiku"}), DEFAULT_SETTINGS.titleType);
+	const migrated = normalizeSettings({length: "long", style: "topic"});
+	assert.ok(!("length" in migrated) && !("style" in migrated));
 });
 
 test("settings that are gone are dropped", () => {

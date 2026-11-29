@@ -1,20 +1,30 @@
-import { DeviceSettings, TitlerPluginData, TitlerSettings } from "../../types";
+import { DeviceSettings, TitlerPluginData, TitlerSettings, TitleType } from "../../types";
 import {
 	DEFAULT_DEVICE_SETTINGS,
 	DEFAULT_SETTINGS,
 	GENERATION_MODELS,
 	MAX_UNLOAD_AFTER_SECONDS,
 	TITLE_CASINGS,
-	TITLE_LENGTHS,
-	TITLE_STYLES,
+	TITLE_TYPES,
 } from "../../constants";
 
 function oneOf<T extends string>(value: unknown, allowed: readonly string[], fallback: T): T {
 	return typeof value === "string" && allowed.includes(value) ? value as T : fallback;
 }
 
+/** Settings from before title types: a length and a style, which the type replaced. */
+type LegacySettings = {length?: unknown; style?: unknown};
+
+function titleTypeOf(value: (Partial<TitlerSettings> & LegacySettings) | undefined): TitleType {
+	if (value?.titleType !== undefined) return oneOf(value.titleType, Object.keys(TITLE_TYPES), DEFAULT_SETTINGS.titleType);
+	if (value?.style === "question") return "question";
+	if (value?.style === "claim") return "claim";
+	if (value?.style === "topic" && value.length === "long") return "subtitle";
+	return DEFAULT_SETTINGS.titleType;
+}
+
 export function normalizeSettings(
-	value: Partial<TitlerSettings> | undefined,
+	value: (Partial<TitlerSettings> & LegacySettings) | undefined,
 ): TitlerSettings {
 	const minWords = value?.minWords;
 
@@ -23,8 +33,7 @@ export function normalizeSettings(
 			? value.autoTitle
 			: DEFAULT_SETTINGS.autoTitle,
 		casing: oneOf(value?.casing, TITLE_CASINGS.map((casing) => casing.id), DEFAULT_SETTINGS.casing),
-		length: oneOf(value?.length, Object.keys(TITLE_LENGTHS), DEFAULT_SETTINGS.length),
-		style: oneOf(value?.style, Object.keys(TITLE_STYLES), DEFAULT_SETTINGS.style),
+		titleType: titleTypeOf(value),
 		minWords: typeof minWords === "number" && Number.isFinite(minWords) && minWords >= 1
 			? Math.round(minWords)
 			: DEFAULT_SETTINGS.minWords,

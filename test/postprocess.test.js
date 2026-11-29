@@ -3,7 +3,7 @@ const assert = require("node:assert");
 
 const {cleanTitle, finalizeTitles, titleKey} = require("../dist/core/title/postprocess.js");
 
-const FORMAT = {casing: "sentence", length: "medium", style: "topic"};
+const FORMAT = {casing: "sentence", type: "heading"};
 
 test("quotes, labels, emoji, hashtags and end punctuation are removed", () => {
 	assert.strictEqual(cleanTitle("\"Sourdough starter care.\""), "Sourdough starter care");
@@ -28,6 +28,24 @@ test("titles are deduplicated ignoring case and accents, and the current name is
 test("far over-long items are dropped rather than cut", () => {
 	const long = "This is a sentence that rambles on for far too many words to ever be a title";
 	assert.deepStrictEqual(finalizeTitles([long, "Short one"], {format: FORMAT, sourceText: "", exclude: []}), ["Short one"]);
+});
+
+test("items far longer than the title type runs are dropped", () => {
+	const twelve = "How often a rye sourdough starter needs feeding at room temperature in winter";
+	assert.deepStrictEqual(finalizeTitles([twelve], {format: FORMAT, sourceText: "", exclude: []}), [], "too long for a heading");
+	assert.deepStrictEqual(finalizeTitles([twelve], {format: {...FORMAT, type: "question"}, sourceText: "", exclude: []}), [twelve]);
+});
+
+test("a title too long for a file name is dropped, not cut", () => {
+	const {MAX_TITLE_CHARS} = require("../dist/constants.js");
+	const format = {...FORMAT, type: "question"};
+	// Few words, so only the file name limit applies.
+	const tooLong = "Why internationalization and accessibility requirements complicate " + "documentation ".repeat(10).trim();
+	assert.ok(tooLong.length > MAX_TITLE_CHARS);
+	assert.deepStrictEqual(finalizeTitles([tooLong, "How often to feed a starter"], {format, sourceText: "", exclude: []}), ["How often to feed a starter"]);
+	const fits = "How often should you feed a sourdough starter that has been sitting in the refrigerator for several weeks";
+	assert.ok(fits.length > 100 && fits.length <= MAX_TITLE_CHARS);
+	assert.deepStrictEqual(finalizeTitles([fits], {format, sourceText: "", exclude: []}), [fits]);
 });
 
 test("the result is cased and safe as a file name", () => {

@@ -3,9 +3,8 @@ import {
 	DeviceSettings,
 	GenerationModelConfig,
 	GenerationModelId,
-	TitleLength,
 	TitlerSettings,
-	TitleStyle,
+	TitleType,
 } from "./types";
 
 // No `obsidian` imports here: the model worker bundles this file.
@@ -23,10 +22,18 @@ export const MAX_UNLOAD_AFTER_SECONDS = 24 * 60 * 60;
 export const TITLE_COUNT = 3;
 
 /**
- * How many titles asking for more asks for: some repeat ones already shown, so a few extra, and
- * the reply stops once TITLE_COUNT new ones are in.
+ * Asking for more gets an output budget for this many titles: some repeat ones already shown, so
+ * room for a few extra, and the reply stops once TITLE_COUNT new ones are in.
  */
 export const MORE_TITLE_COUNT = 5;
+
+/**
+ * Asking for more tries until it has TITLE_COUNT new titles, at most once per temperature here,
+ * each a little more adventurous than the last. Measured on Qwen3.5 2B (four notes in English and
+ * Dutch, headings and FAQ questions, three rounds of "more" each): the first try gave three new
+ * titles in about 90% of rounds; with the retries, every round did.
+ */
+export const MORE_TITLE_TEMPERATURES = [0.7, 0.9, 1.0];
 
 /**
  * Words of actual text (frontmatter, code, links and embeds don't count) a note needs before titles
@@ -37,8 +44,11 @@ export const MIN_TITLE_WORDS = 5;
 /** The note text is cut to this many characters before the worker cuts it to the model's token budget. */
 export const MAX_PROMPT_CHARS = 6000;
 
-/** Longest file name a title may become, in characters. */
-export const MAX_TITLE_CHARS = 100;
+/**
+ * Longest file name a title may become, in characters: a long FAQ question or claim fits, within
+ * the 255 bytes file systems allow a name.
+ */
+export const MAX_TITLE_CHARS = 150;
 
 export const GENERATION_MODELS: Record<GenerationModelId, GenerationModelConfig> = {
 	"qwen3.5-2b": {
@@ -78,23 +88,77 @@ export const TITLE_CASINGS: {id: Casing; label: string}[] = [
 	{id: "lower", label: "lowercase"},
 ];
 
-export const TITLE_LENGTHS: Record<TitleLength, {label: string; minWords: number; maxWords: number; maxNewTokens: number}> = {
-	short: {label: "Short (2–4 words)", minWords: 2, maxWords: 4, maxNewTokens: 48},
-	medium: {label: "Medium (4–8 words)", minWords: 4, maxWords: 8, maxNewTokens: 72},
-	long: {label: "Descriptive (up to 12 words)", minWords: 5, maxWords: 12, maxNewTokens: 96},
+export type TitleTypeConfig = {
+	label: string;
+	/** Shown in settings only: small models copy an example in the prompt into unrelated notes. */
+	example: string;
+	/** What the prompt asks for: "3 different <plural>". */
+	plural: string;
+	/** What each one is, in the prompt: "Each is <description>, about the note as a whole." */
+	description: string;
+	/** A reply item longer than this is a summary, not a title of this type: it's dropped. */
+	maxWords: number;
+	/**
+	 * Output budget for a reply of TITLE_COUNT of them, numbering included, with room for languages
+	 * that take more tokens per word than English: the reply stops once it has its titles anyway.
+	 */
+	maxNewTokens: number;
 };
 
-export const TITLE_STYLES: Record<TitleStyle, {label: string; example: string}> = {
-	topic: {label: "Topic", example: "Sourdough starter care"},
-	claim: {label: "Claim", example: "Starters need daily feeding at room temperature"},
-	question: {label: "Question", example: "How often should I feed a starter"},
+/**
+ * The kinds of title to choose from. Each is something the model has seen countless examples of,
+ * so naming it sets a title's shape, and with it its length, far better than a word count: asked
+ * for "8 to 12 words" or "at least 5 words", Qwen3.5 2B still writes three-word headings, since a
+ * title to it is a heading. Asked for book subtitles or FAQ questions, it writes those.
+ */
+export const TITLE_TYPES: Record<TitleType, TitleTypeConfig> = {
+	heading: {
+		label: "Heading",
+		example: "Sourdough starter care",
+		// "Headings" has the model write the note out as sections, a heading over each.
+		plural: "titles",
+		description: "a short heading that names the note's main topic, the way a section heading would",
+		maxWords: 10,
+		maxNewTokens: 72,
+	},
+	headline: {
+		label: "Newspaper headline",
+		example: "Rye flour revives a sluggish sourdough starter",
+		plural: "newspaper headlines",
+		description: "the headline of a news story about this note",
+		maxWords: 18,
+		maxNewTokens: 128,
+	},
+	subtitle: {
+		label: "Book subtitle",
+		example: "Sourdough starters: feeding, timing and flour for a lively culture",
+		plural: "book subtitles",
+		description: "the subtitle of a book about this note",
+		maxWords: 20,
+		maxNewTokens: 144,
+	},
+	question: {
+		label: "FAQ question",
+		example: "How often should you feed a sourdough starter",
+		plural: "FAQ questions",
+		description: "the question this note answers",
+		maxWords: 25,
+		maxNewTokens: 176,
+	},
+	claim: {
+		label: "Evergreen note (a claim)",
+		example: "Starters need daily feeding at room temperature",
+		plural: "evergreen note titles",
+		description: "the note's main idea stated as a claim",
+		maxWords: 20,
+		maxNewTokens: 144,
+	},
 };
 
 export const DEFAULT_SETTINGS: TitlerSettings = {
-	autoTitle: true,
+	autoTitle: false,
 	casing: "sentence",
-	length: "medium",
-	style: "topic",
+	titleType: "heading",
 	minWords: 30,
 	advancedOpen: false,
 	modelId: DEFAULT_MODEL_ID,

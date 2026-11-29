@@ -3,7 +3,7 @@ const assert = require("node:assert");
 
 const {MAX_REMEMBERED_TITLES, TitleMemory} = require("../dist/titling/titleMemory.js");
 
-const FORMAT = {casing: "sentence", length: "medium", style: "topic"};
+const FORMAT = {casing: "sentence", type: "heading"};
 
 test("titles are recalled for their note, oldest first, without repeats", () => {
 	const memory = new TitleMemory();
